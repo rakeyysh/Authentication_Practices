@@ -6,16 +6,15 @@ const app = express();
 
 
 const role = require("../middleware/role");
-
-
-
-
-
 const User = express.Router();
 
 User.get("/",(req,res)=>{
+  
   res.send("this is first page after login");
+
 })
+
+
 
 
 User.get("/private",async(req,res)=>{

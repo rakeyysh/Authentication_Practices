@@ -1,11 +1,17 @@
+require("dotenv").config();
 const express = require("express");
 const app = express();
 const User = require("./routes/user");
 const Users = require("./models/user");
-const connect = require("./models/connect")
-const session = require("express-session");
+const connect = require("./connect")
+// const session = require("express-session");
+const Blacklist = require("./models/blacklist");
+const jwt = require("jsonwebtoken");
+
 const bcrypt = require("bcrypt");
 const auth = require("./middleware/auth");
+const jwt_auth = require("./middleware/jwt_auth");
+
 
 const saltRounds = 10;
 
@@ -14,14 +20,14 @@ app.use(express.urlencoded({ extended: true }));
 
 
 
-app.use(session({
-  secret: "your_secret",
-  resave: false,
-  saveUninitialized: false,
-  cookie:{
-    maxAge : 1*60*1000
-  }
-}));
+// app.use(session({
+//   secret: "your_secret",
+//   resave: false,
+//   saveUninitialized: false,
+//   cookie:{
+//     maxAge : 1*60*1000
+//   }
+// }));
 
 
 
@@ -33,7 +39,6 @@ app.get("/",(req,res)=>{
     res.send("Login to Enter the app");
 
 })
-
 
 
 
@@ -110,15 +115,35 @@ app.post("/login",async(req,res)=>{
       }
 
 
-      req.session.user = {
-        id : usertofind._id,
-        name: usertofind.name,
-        email: usertofind.email,
-        role:usertofind.role
-      };
+    // using session-based
+
+      // req.session.user = {
+      //   id : usertofind._id,
+      //   name: usertofind.name,
+      //   email: usertofind.email,
+      //   role:usertofind.role
+      // };
        
+
+      // using jwt-based
+
+     const token =  jwt.sign(
+       {
+        name : usertofind.name,
+        email: usertofind.email,
+        role: usertofind.role
+
+      },process.env.JWT_SECRET,
+      {
+        expiresIn:process.env.JWT_EXPIRES_IN
+      }
+      )
+
+      console.log("Token Here",token);
+
+      return res.status(201).json(token,{message:"successful token"});
     
-     return res.status(201).json( {message:"Login Successful"});
+     //return res.status(201).json( {message:"Login Successful"});
     }
     catch(error){
         console.log(error);
@@ -129,23 +154,41 @@ app.post("/login",async(req,res)=>{
 })
 
 
-app.post("/logout",async(req,res)=>{
+app.post("/logout",jwt_auth,async(req,res)=>{
 
-    if(!req.session.user) return res.status(401).json({message:"already Logged Out!!"});
+  //   if(!req.session.user) return res.status(401).json({message:"already Logged Out!!"});
 
-    req.session.destroy((err)=>{
-        if(err){
-        return res.status(500).json({message:"Logout failed"});
-    }
+  //   req.session.destroy((err)=>{
+  //       if(err){
+  //       return res.status(500).json({message:"Logout failed"});
+  //   }
 
-   res.clearCookie();
+  //  res.clearCookie();
    //res.redirect("/");
+   try{
+
+     console.log(req.token);
+
+   if(!req.token) return res.status(401).json({message:"already logged out!!"});
+
+const toBlacklist = req.token;
+const decode = jwt.decode(toBlacklist);
+const expires = new Date (decode.exp*1000);
+console.log(typeof(expires));
+
+
+      await Blacklist.create({token:toBlacklist,expires:expires});
+      console.log(jwt.decode(toBlacklist));
+
+
    return res.status(200).json({message:"logged out successfully!!"});
+   }catch(error){
+    return res.status(500).json({message:"Unknown Error"});
+   }
 
     });
     
 
-})
 
 
 
@@ -154,7 +197,8 @@ app.post("/logout",async(req,res)=>{
 
 
 
-app.use("/user",auth,User);
+
+app.use("/user",jwt_auth,User);
 
 
 
